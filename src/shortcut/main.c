@@ -22,6 +22,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int showCmd
 
     wchar_t name[NAME_BUF_SIZE];
 
+    wchar_t configDirectory[BUF_SIZE];
+
     // finding the executable. DWORD is a windows API data type for a 32-bit unsigned integer
     DWORD len = GetModuleFileNameW(NULL, self, BUF_SIZE); // self is telling it to store the string in the "self" array. https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getmodulefilenamew
 
@@ -45,8 +47,16 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int showCmd
 
     if (wcscpy_s(config, BUF_SIZE, root) != 0)
         return 1;
+    
+    if (wcscat_s(config, BUF_SIZE, L"config") !=0) {
+        return 1;
+    }
 
-    if (wcscat_s(config, BUF_SIZE, L"config\\launchers.conf")) // so, this will concatenate wide character strings. this case, we're defining a destination, which is config. this currently has our config in it (for example, "E:\"), but it ends in our null terminator. what wcscat_s does, it is find the null terminator, and starts writing at its position, adding the source, or the L"config\\launchers.ini" onto it, giving a full path to the config file. 
+    if (wcscpy_s(configDirectory, BUF_SIZE, config) !=0) {
+        return 1;
+    }
+
+    if (wcscat_s(config, BUF_SIZE, L"\\launchers.conf")) // so, this will concatenate wide character strings. this case, we're defining a destination, which is config. this currently has our config in it (for example, "E:\"), but it ends in our null terminator. what wcscat_s does, it is find the null terminator, and starts writing at its position, adding the source, or the L"config\\launchers.ini" onto it, giving a full path to the config file. 
         return 3;
 
     wchar_t output[BUF_SIZE];
@@ -92,8 +102,57 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE hPrev, PWSTR cmdLine, int showCmd
 
     // MessageBoxW(NULL, fullTarget, L"3. Resolved Path", MB_OK);
 
-    if (!create_process(fullTarget, args))
+    OptionalFiles optionalFiles;
+
+    int detectFile = file_detection(configDirectory, name, &optionalFiles);
+
+    switch (detectFile) {
+        case 0:
+            break;
+        case 1:
+            MessageBoxW(NULL, L"Optional file path exceeds buffer size or could not be constructed.", L"Portable Launcher", MB_ICONERROR);
+            return 7;
+        case 2:
+            MessageBoxW(NULL, L"Configuration directory not found.", L"Portable Launcher", MB_ICONERROR);
+            return 7;
+        case 3:
+            MessageBoxW(NULL, L"Access Denied while checking optional files.", L"Portable Launcher", MB_ICONERROR);
+            return 7;
+        case 4:
+            MessageBoxW(NULL, L"Unexpected filesystem error while checking optional files.", L"Portable Launcher", MB_ICONERROR);
+            return 7;
+        case 5:
+            MessageBoxW(NULL, L"Internal error: Invalid file detection arguments.", L"Portable Launcher", MB_ICONERROR);
+            return 7;
+        default:
+            MessageBoxW(NULL, L"Unknwon file detection error.", L"Portable Launcher", MB_ICONERROR);
+            return 7;
+    }
+
+    int startResult = batch_execution(optionalFiles.startBat);
+
+    if (startResult != 0) {
+        MessageBoxW(NULL, L"Startup Bat File failed.", L"Startup Batch File", MB_OK);
+        return 7;
+    }
+
+    //MessageBoxW(NULL, optionalFiles.startBat, L"Startup Batch File", MB_OK);
+
+    //MessageBoxW(NULL, optionalFiles.stopBat, L"Cleanup Batch File", MB_OK);
+
+    //MessageBoxW(NULL, optionalFiles.varFile, L"Environment Variable File", MB_OK);
+
+    BOOL wait = optionalFiles.stopBat[0] != L'\0'; // check if the first chr in the stop bat array is a null terminator. if it isnt (meaning its populated with a file path), it sets wait to true and runs it through the create process so that the shortcut can wait until the process is closed before continuing.
+
+    if (!create_process(fullTarget, args, wait))
         return 6;
+
+    int stopResult = batch_execution(optionalFiles.stopBat);
+
+    if (stopResult != 0) {
+        MessageBoxW(NULL, L"Stop Bat File failed.", L"Stop Batch File", MB_OK);
+        return 7;
+    }
 
     return 0;
 }

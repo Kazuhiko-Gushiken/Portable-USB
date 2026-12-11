@@ -6,7 +6,7 @@
 
 #define BUF_SIZE 32768
 
-int create_process(const wchar_t *executable, const wchar_t *args) {
+int create_process(const wchar_t *executable, const wchar_t *args, BOOL wait) {
     if (!executable || executable[0] == L'\0')
         return 0;
 
@@ -89,6 +89,14 @@ int create_process(const wchar_t *executable, const wchar_t *args) {
             MB_OK | MB_ICONERROR
         );
         return 0;
+    }
+
+    if (wait) {
+        if (WaitForSingleObject(pi.hProcess, INFINITE) != WAIT_OBJECT_0) { // pauses the code and waits for the process
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+            return 0;
+        }
     }
 
     CloseHandle(pi.hThread);
