@@ -26,4 +26,6 @@ int file_detection(const wchar_t *configDirectory, const wchar_t *key, OptionalF
 
 int batch_execution(const wchar_t *path); // feed the path to the batch file
 
+int parse_variables(const wchar_t *path, const wchar_t *program, wchar_t *output)
+
 #endif
